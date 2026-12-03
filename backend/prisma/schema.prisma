@@ -24,8 +24,8 @@ datasource db {
 // ----------------------------------------------------------------- enums
 
 enum PerfilUsuario {
-  ADMIN       // dona da loja: tudo, inclusive usuários
-  FUNCIONARIO // balcão: produtos, regras e relatórios
+  ADMIN       // dona da loja: inclui operações limitadas a ADMIN, como processar lembretes
+  FUNCIONARIO // balcão: cadastro de produtos/regras, QR Codes e consultas autorizadas
 
   @@map("perfil_usuario")
 }

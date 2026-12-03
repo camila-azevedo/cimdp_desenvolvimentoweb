@@ -1,6 +1,7 @@
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
+import { ApiErrosSwagger } from '../common/swagger-erros';
 import { PrismaService } from '../prisma/prisma.service';
 
 /** Usado pelo provedor de hospedagem para saber se a API está no ar */
@@ -11,7 +12,10 @@ export class SaudeController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Verifica se a API e o banco estão respondendo' })
+  @ApiOperation({ summary: 'Verifica a disponibilidade da API e do banco', description: 'Público e excluído do throttling. Retorna 503 quando a consulta ao banco falha.' })
+  @ApiResponse({ status: 200, description: 'API e banco disponíveis.', schema: { example: { status: 'ok', banco: 'ok' } } })
+  @ApiResponse({ status: 503, description: 'Banco indisponível.', schema: { example: { status: 'erro', banco: 'indisponível' } } })
+  @ApiErrosSwagger(500)
   async verificar() {
     try {
       await this.prisma.$queryRaw`SELECT 1`;

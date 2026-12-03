@@ -17,6 +17,7 @@ export function configurarApp(app: INestApplication) {
     origin: config.get<string>('CORS_ORIGINS', 'http://localhost:5173').split(',').map((s) => s.trim()),
     methods: ['GET', 'POST', 'PATCH'],
     allowedHeaders: ['Content-Type', 'Authorization'],
+    exposedHeaders: ['X-Pagination'],
   });
 
   // Validação de entrada (OWASP): rejeita campos desconhecidos e tipos errados

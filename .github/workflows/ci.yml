@@ -46,6 +46,8 @@ jobs:
           CORS_ORIGINS=http://localhost:5173
           ENV
       - run: npm ci
+      - name: Gerar senha temporária para os dados de teste
+        run: printf 'CIMDP_DEMO_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> "$GITHUB_ENV"
       - run: npx prisma generate
         env:
           DATABASE_URL_MIGRATIONS: postgresql://cimdp_owner:ci@localhost:5432/cimdp_test

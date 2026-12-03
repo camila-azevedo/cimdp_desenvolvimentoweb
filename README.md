@@ -9,12 +9,52 @@ Sistema web para agropecuárias de pequeno porte. O cliente lê um **QR Code** n
 
 | Camada | Tecnologia |
 |---|---|
-| Back-end | **NestJS 11** (TypeScript), API REST documentada no **Swagger** |
-| ORM e migrations | **Prisma 7** |
+| Back-end | **NestJS 11**, **TypeScript**, Node.js 22, API REST |
+| Validação e transformação | `class-validator`, `class-transformer` e `ValidationPipe` global |
+| Persistência | **Prisma 7** com adapter PostgreSQL; migrations versionadas |
 | Banco | **PostgreSQL 16**, tabelas no padrão **`tbl_001_nome`** |
-| Autenticação | **JWT** no cabeçalho `Authorization` + perfis (ADMIN e FUNCIONARIO) |
+| Autenticação | Passport/JWT no cabeçalho `Authorization` + perfis (ADMIN e FUNCIONARIO) |
+| Segurança | Helmet, CORS configurável, throttling e hashes bcryptjs |
+| Documentação API | `@nestjs/swagger`, UI e especificações OpenAPI JSON/YAML |
+| Testes backend | Jest/ts-jest, mocks/fakes e E2E com PostgreSQL via Supertest |
 | Front-end | **React 19 + Vite + Tailwind CSS 4**, **PWA**, mobile e acessível |
 | Testes | Jest (mock e fake), testes de integração com banco real, Vitest, **Cypress**; meta de **80%** de cobertura |
+
+### Requisitos de ambiente
+
+- Backend: Node.js 22, npm e PostgreSQL 16. Para desenvolvimento local, o PostgreSQL é iniciado pelo Docker Compose.
+- Frontend: Node.js 22 e npm.
+- CI: Node.js 22 e PostgreSQL 16. Os testes de integração usam um banco separado chamado `cimdp_test`.
+- Instale dependências com `npm ci` dentro de cada pasta de aplicação (`backend/` e, se necessário, `frontend/`).
+
+## Variáveis de ambiente
+
+O `.env.example` contém somente placeholders para uso local. Copie-o para `.env` na raiz, substitua os valores-placeholder e copie-o também para `backend/.env`. Não versione arquivos `.env` nem use os valores de exemplo em produção.
+
+| Variável | Finalidade | Obrigatoriedade/valor padrão |
+|---|---|---|
+| `POSTGRES_PASSWORD` | Senha inicial do superusuário do container PostgreSQL local. | Obrigatória no primeiro início do volume Docker. |
+| `DB_OWNER_PASSWORD` | Senha da role `cimdp_owner`, proprietária do schema e usada para migrations. | Obrigatória no primeiro início do volume. |
+| `DB_APP_PASSWORD` | Senha da role `cimdp_app`, usada pela API com leitura/escrita e sem DDL. | Obrigatória no primeiro início do volume. |
+| `DATABASE_URL` | Conexão da API em runtime e do provisionador do administrador. | Obrigatória para iniciar a API/provisionar; deve usar `cimdp_app`. |
+| `DATABASE_URL_MIGRATIONS` | Conexão do Prisma CLI, do seed de demonstração e da preparação E2E. | Obrigatória para Prisma; deve usar `cimdp_owner`. |
+| `JWT_SECRET` | Segredo para assinar e validar JWTs. | Obrigatória para iniciar a API; use valor aleatório forte. |
+| `CORS_ORIGINS` | Origens web autorizadas, separadas por vírgula e sem caminhos. | Opcional; local usa `http://localhost:5173`. |
+| `FRONTEND_URL` | Base dos links de QR Code e descadastro enviados em mensagens. | Opcional; local usa `http://localhost:5173`. |
+| `PORT` | Porta HTTP da API. | Opcional; padrão `3000`; Render fornece a porta em produção. |
+| `CIMDP_DEMO_PASSWORD` | Senha comum das contas fictícias criadas pelo seed. | Necessária somente ao executar o seed; mínimo 12 caracteres e máximo 72 bytes. |
+| `NODE_ENV` | O seed permite somente os valores `development` e `test`. | Jest define `test`; configure `development` apenas para seed manual local. |
+| `CIMDP_ALLOW_DEMO_SEED` | Opt-in explícito para rodar o seed fictício. | Defina temporariamente como `true`; ausente por padrão e nunca usar em produção. |
+| `CIMDP_ADMIN_NAME`, `CIMDP_ADMIN_EMAIL`, `CIMDP_ADMIN_PASSWORD` | Dados temporários para provisionar o primeiro ADMIN. | Necessários apenas no provisionamento; senha de 12 a 72 bytes. Não incluídos nos templates. |
+| `WHATSAPP_TOKEN` | Presença ativa o envio pela WhatsApp Cloud API. | Opcional; sem token, usa-se o mensageiro simulado. |
+| `WHATSAPP_PHONE_NUMBER_ID` | ID do número usado no endpoint de envio da WhatsApp Cloud API. | Necessária junto com `WHATSAPP_TOKEN`. |
+| `WHATSAPP_API_VERSION` | Versão da Graph API. | Opcional; padrão `v21.0`. |
+| `WHATSAPP_TEMPLATE` | Nome do template aprovado pela Meta. | Opcional; padrão `lembrete_recompra`. |
+| `VITE_API_URL` | URL base da API usada pelo site estático no Render, terminada em `/api`. | Necessária no serviço frontend do Blueprint; não é variável do backend. |
+| `NODE_VERSION` | Versão do Node selecionada pelo Blueprint Render. | Definida como `22` no serviço API e frontend. |
+| `CYPRESS_INSTALL_BINARY` | Controla a instalação do binário Cypress durante `npm ci` do frontend. | CI/Render definem `0` porque o build não executa Cypress. |
+
+O provisionamento do primeiro administrador usa temporariamente as três variáveis acima e `DATABASE_URL`. Defina-as por um mecanismo seguro somente durante a execução e remova-as depois. As flags de seed não entram nos templates para que a carga fictícia permaneça desativada por padrão: o seed exige `NODE_ENV=development` ou `test` e `CIMDP_ALLOW_DEMO_SEED=true`; nunca habilite essa flag em produção.
 
 ## Estrutura do repositório
 
@@ -25,6 +65,8 @@ cimdp/
 ├── infra/postgres/             cria o banco e os usuários cimdp_owner / cimdp_app
 ├── .github/workflows/ci.yml    roda todos os testes a cada push
 ├── backend/
+│   ├── .env.test.example       placeholders para testes E2E (banco cimdp_test)
+│   ├── package.json            scripts e dependências do backend
 │   ├── prisma/
 │   │   ├── schema.prisma       modelo de dados (tbl_001 a tbl_008)
 │   │   ├── migrations/         1) tabelas  2) regras de integridade
@@ -36,37 +78,44 @@ cimdp/
     └── cypress/e2e/            testes no navegador
 ```
 
-## Como rodar
+## Como rodar localmente
 
-Pré-requisitos: **Node.js 22**, **Docker Desktop** e **Git**.
-
-```bash
-# 1. Banco
-cp .env.example .env              # troque as senhas
+```powershell
+# Na raiz do repositório, copie e preencha os placeholders locais.
+Copy-Item .env.example .env
 docker compose up -d
+docker compose ps
 
-# 2. API
-cd backend
-cp ../.env .env                   # mesmas variáveis
-npm install
-npx prisma generate
-npx prisma migrate deploy         # cria as tabelas (usa cimdp_owner)
-npx prisma db seed                # dados fictícios
+# API
+Set-Location backend
+Copy-Item ..\.env .env
+npm ci
+npm run prisma:generate
+npm run prisma:migrate            # aplica migrations com DATABASE_URL_MIGRATIONS
 npm run start:dev                 # http://localhost:3000/api
-                                  # Swagger: http://localhost:3000/api/docs
+# Swagger: http://localhost:3000/api/docs
 
-# 3. Front-end (outro terminal)
-cd frontend
-npm install
+# Seed fictício opcional. Preencha CIMDP_DEMO_PASSWORD em backend/.env primeiro.
+# Só funciona em development/test e exige opt-in explícito.
+$env:NODE_ENV = 'development'
+$env:CIMDP_ALLOW_DEMO_SEED = 'true'
+npm run prisma:seed
+Remove-Item Env:NODE_ENV, Env:CIMDP_ALLOW_DEMO_SEED
+
+# Frontend (outro terminal; opcional para executar a API)
+Set-Location ..\frontend
+npm ci
 npm run dev                       # http://localhost:5173
 ```
 
-### Usuários de teste (senha `Senha@123`)
+### Usuários de demonstração
+
+O seed local cria estes usuários usando a senha temporária definida por `CIMDP_DEMO_PASSWORD` no `.env`:
 
 | E-mail | Perfil |
 |---|---|
-| dona@cimdp.app | ADMIN: tudo, inclusive disparar lembretes |
-| balcao@cimdp.app | FUNCIONARIO: produtos, doses, QR Codes e relatórios |
+| dona@cimdp.app | ADMIN: pode processar lembretes e desativar QR Codes; outras ações seguem as permissões das rotas |
+| balcao@cimdp.app | FUNCIONARIO: pode cadastrar produtos/regras, criar QR Codes e consultar lembretes |
 
 QR Codes de teste: <http://localhost:5173/q/BALCAO01> (todos os produtos) e <http://localhost:5173/q/RACAOCAO> (abre direto na ração para cães).
 
@@ -78,37 +127,85 @@ QR Codes de teste: <http://localhost:5173/q/BALCAO01> (todos os produtos) e <htt
 4. Em **Produtos e doses**, tente cadastrar uma dose de 20 a 30 kg para a ração de cão: o **banco** recusa, porque a faixa se sobrepõe a outra.
 5. Mostre o Swagger em `/api/docs`.
 
-## Publicar na internet (para apresentar sem levar computador)
+## Deploy no Render
 
-Usa dois serviços gratuitos: **Neon** (banco PostgreSQL) e **Render** (API e site).
+O Blueprint `render.yaml` define a API `cimdp-dw-api` e o site estático `cimdp-dw-site`. O banco PostgreSQL é externo (por exemplo, Neon).
 
-1. **Neon** (neon.com): crie uma conta e um projeto. Em *Connect*, **desligue "Connection pooling"** e copie a connection string.
-2. **Render** (render.com): entre com a conta do GitHub, clique em *New > Blueprint* e escolha o repositório. O arquivo `render.yaml` cria a API (`cimdp-api`) e o site (`cimdp-site`).
-3. Preencha as variáveis que o Render pedir:
-   - `DATABASE_URL` e `DATABASE_URL_MIGRATIONS`: a connection string do Neon (a mesma nas duas)
-   - `FRONTEND_URL` e `CORS_ORIGINS`: o endereço do site, ex.: `https://cimdp-site.onrender.com`
-   - `VITE_API_URL`: o endereço da API com `/api`, ex.: `https://cimdp-api.onrender.com/api`
-4. Espere os dois ficarem *Live*. A API já cria as tabelas e carrega os dados fictícios.
+1. Crie o PostgreSQL e configure duas credenciais distintas: `cimdp_owner`, usada somente para criar/aplicar migrations, e `cimdp_app`, usada em runtime pela API. A role da aplicação deve ter `CONNECT`, `USAGE` no schema, DML nas tabelas/sequências e `EXECUTE` nas funções necessárias, mas sem privilégios de DDL. Configure privilégios padrão para objetos futuros criados por `cimdp_owner`.
+2. No Neon, desligue **Connection pooling** para essas conexões e obtenha a URL de cada role. Não reutilize a mesma URL nos dois campos.
+3. No Render, crie um Blueprint a partir do repositório e preencha as variáveis:
+    - `DATABASE_URL`: URL da role `cimdp_app`, utilizada pela API em runtime.
+    - `DATABASE_URL_MIGRATIONS`: URL da role `cimdp_owner`, utilizada no build para `prisma migrate deploy`.
+    - `JWT_SECRET`: gerado pelo Render conforme `render.yaml`; mantenha-o como segredo.
+    - `FRONTEND_URL`: origem pública do site, por exemplo `https://cimdp-dw-site.onrender.com`.
+    - `CORS_ORIGINS`: origem autorizada do site, sem caminho ou `/api`.
+    - `VITE_API_URL`: URL pública da API terminada em `/api`, por exemplo `https://cimdp-dw-api.onrender.com/api`.
+4. O blueprint fixa Node.js 22, gera o Prisma Client, aplica migrations e executa o build. O deploy **não executa seed**; dados fictícios e contas do seed não são criados em produção.
+5. Após a API estar disponível, provisione o primeiro administrador uma única vez a partir de uma máquina confiável com acesso ao banco. Defina `DATABASE_URL` com a URL de `cimdp_app` e forneça `CIMDP_ADMIN_NAME`, `CIMDP_ADMIN_EMAIL` e `CIMDP_ADMIN_PASSWORD` usando variáveis temporárias/gerenciador de segredos. Na pasta `backend`, execute `npx tsx prisma/provisionar-admin.ts`; depois remova as variáveis. A senha deve ter pelo menos 12 caracteres e no máximo 72 bytes. O script grava somente hash bcrypt e recusa criar outro administrador se já existir um.
+6. Os serviços Render gratuitos podem suspender a API quando ociosa; confirme o estado *Live* antes da apresentação.
 
-A API gratuita "dorme" depois de 15 minutos sem uso e leva cerca de 1 minuto para acordar. **Abra o site uns 5 minutos antes de apresentar.**
+URLs públicas, quando o serviço estiver ativo:
+
+- Site: <https://cimdp-dw-site.onrender.com/>
+- API: <https://cimdp-dw-api.onrender.com/api>
+- Swagger UI: <https://cimdp-dw-api.onrender.com/api/docs>
+- OpenAPI JSON: <https://cimdp-dw-api.onrender.com/api/docs-json>
+- OpenAPI YAML: <https://cimdp-dw-api.onrender.com/api/docs-yaml>
+
+## Funcionalidades da API
+
+A lista completa de parâmetros, DTOs, respostas e erros está no Swagger. Os módulos atualmente expostos são:
+
+| Área | Funcionalidades existentes |
+|---|---|
+| Autenticação | Login público e consulta do perfil do usuário autenticado. |
+| Calculadora | Cria cálculo histórico; permite solicitar lembrete para cálculo recente, com consentimento explícito. |
+| Produtos | Consulta pública de produtos ativos com regra; painel autenticado para listar todos; cadastro, atualização parcial e desativação. |
+| Regras | Listagem com filtro por `produtoId`, cadastro e desativação. Regras não são editadas/apagadas para preservar o histórico. |
+| QR Codes | Abertura pública do código, listagem autenticada, criação e desativação exclusiva de ADMIN. |
+| Lembretes | Consulta para ADMIN/FUNCIONARIO; processamento e simulador exclusivos de ADMIN. |
+| Outras rotas | Espécies, dashboard, descadastro público de lembretes e health check. |
+
+Não existe endpoint CRUD de usuários. O provisionador é uma operação única de bootstrap para criar o primeiro ADMIN, não substitui uma tela ou API de gestão de usuários. O dashboard e algumas listagens exigem JWT, mas não aplicam restrição adicional de perfil; confira a descrição de cada operação no Swagger.
+
+## Paginação e Swagger
+
+As listagens administrativas de `GET /api/produtos/todos`, `GET /api/regras`, `GET /api/qrcodes` e `GET /api/lembretes` aceitam `page` (padrão `1`, mínimo `1`, máximo `1000000`) e `limit` (padrão `50`, mínimo `1`, máximo `100`). Parâmetros inválidos ou query desconhecida retornam HTTP 400. Os filtros existentes continuam disponíveis: `categoria` em `GET /api/produtos` aceita `RACAO`, `MEDICAMENTO`, `ADUBO` ou `SUPLEMENTO`; `produtoId` em `GET /api/regras` deve ser UUID. A ordenação é determinada pelo servidor; não há parâmetro de ordenação livre.
+
+O corpo dessas quatro respostas permanece um array para compatibilidade com os consumidores existentes. A paginação é informada no cabeçalho `X-Pagination`, em JSON, por exemplo: `{"page":1,"limit":50,"total":125,"totalPages":3}`.
+
+Em desenvolvimento, acesse `http://localhost:3000/api/docs`; os documentos OpenAPI estão em `http://localhost:3000/api/docs-json` e `http://localhost:3000/api/docs-yaml`. No Render, use os caminhos equivalentes no domínio da API indicado acima.
 
 ## Testes
 
-```bash
-# Back-end (precisa do banco; usa o banco separado cimdp_test, que é apagado a cada execução)
-cd backend
-cp .env.test.example .env.test    # ajuste a senha
-psql -U postgres -c "CREATE DATABASE cimdp_test OWNER cimdp_owner"
-psql -U postgres -c "GRANT CONNECT ON DATABASE cimdp_test TO cimdp_app"
-npm run test:cov                  # unitários + integração, com cobertura
+Os testes E2E usam exclusivamente `cimdp_test`. **O setup apaga e recria o schema `public` desse banco antes de rodar migrations e seed. Nunca configure `DATABASE_URL_MIGRATIONS` para desenvolvimento compartilhado ou produção ao executar E2E/cobertura.**
 
-# Front-end
-cd frontend
-npm run test:cov                  # Vitest, com cobertura
+```powershell
+# Na raiz, crie o banco de teste uma vez no PostgreSQL local do Docker.
+docker compose exec -T postgres psql -U postgres -d postgres -c "CREATE DATABASE cimdp_test OWNER cimdp_owner"
+docker compose exec -T postgres psql -U postgres -d cimdp_test -c "GRANT CONNECT ON DATABASE cimdp_test TO cimdp_app"
 
-# Cypress (com API e front rodando e o seed carregado)
-npm run cypress:open
+# Backend
+Set-Location backend
+Copy-Item .env.test.example .env.test   # substitua os placeholders pelas credenciais locais das roles
+# Garanta que backend/.env também exista para o Prisma CLI e contenha DATABASE_URL_MIGRATIONS.
+npm ci
+npm run prisma:generate
+npm test                                # somente unitários; não precisa do banco
+npm run test:e2e                        # E2E; prepara/recria cimdp_test
+npm run test:cov                        # todos os projetos Jest com cobertura e thresholds configurados
+npx tsc --noEmit
+npm run build
+
+# Frontend (scripts disponíveis em frontend/package.json)
+Set-Location ..\frontend
+npm ci
+npm test
+npm run test:cov
+npm run cypress:run                     # exige API/frontend ativos e seed de demonstração local
 ```
+
+`npm run test:cov` aplica os thresholds globais atuais do backend: 80% para linhas, statements e funções e 70% para branches. O relatório HTML fica em `backend/coverage/`.
 
 | Técnica | Onde |
 |---|---|
@@ -140,7 +237,7 @@ Sem `WHATSAPP_TOKEN` no `.env`, a API usa o **WhatsApp simulado**: as mensagens 
 ## Criando novas migrations
 
 ```bash
-# Altere o schema.prisma e gere a migration
+# Em desenvolvimento, após editar prisma/schema.prisma:
 npx prisma migrate dev --name descricao_da_mudanca
 
 # Para CHECK, trigger ou função (que o Prisma não escreve sozinho):
@@ -149,4 +246,4 @@ npx prisma migrate dev --create-only --name minha_regra
 npx prisma migrate dev
 ```
 
-Uma migration já aplicada **nunca é editada**: qualquer mudança vira um arquivo novo.
+Para aplicar migrations já criadas em ambiente de deploy, use `npm run prisma:migrate` (executa `prisma migrate deploy` com `DATABASE_URL_MIGRATIONS`). Uma migration já aplicada **nunca é editada**: qualquer mudança vira um arquivo novo. O seed é separado de migrations e não roda automaticamente no Render.

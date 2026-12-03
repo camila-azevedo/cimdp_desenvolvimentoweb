@@ -8,13 +8,14 @@ services:
     runtime: node
     plan: free
     rootDir: backend
-    buildCommand: npm ci && npx prisma generate && npx prisma migrate deploy && npx prisma db seed && npm run build
+    buildCommand: npm ci && npx prisma generate && npx prisma migrate deploy && npm run build
     startCommand: npm run start:prod
     healthCheckPath: /api/saude
     envVars:
       - key: NODE_VERSION
         value: "22"
       # Conexão do Neon SEM pooling (a opção "Connection pooling" desligada)
+      # A API usa cimdp_app; migrations usam cimdp_owner. Configure URLs distintas.
       - key: DATABASE_URL
         sync: false
       - key: DATABASE_URL_MIGRATIONS

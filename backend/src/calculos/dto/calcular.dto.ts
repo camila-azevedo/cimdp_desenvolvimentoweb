@@ -12,12 +12,12 @@ export function normalizarWhatsapp(valor: unknown): unknown {
 }
 
 export class PedidoLembreteDto {
-  @ApiProperty({ example: 'Maria' })
+  @ApiProperty({ example: 'Cliente Exemplo', minLength: 2, maxLength: 80 })
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString() @MinLength(2) @MaxLength(80)
   nome: string;
 
-  @ApiProperty({ example: '(61) 99999-8888' })
+  @ApiProperty({ description: 'WhatsApp com DDD em formato nacional ou E.164, normalizado para 55 + número', pattern: '^55[0-9]{10,11}$' })
   @Transform(({ value }) => normalizarWhatsapp(value))
   @Matches(/^55\d{10,11}$/, { message: 'Informe um WhatsApp com DDD, por exemplo (61) 99999-8888' })
   whatsapp: string;
@@ -30,21 +30,21 @@ export class PedidoLembreteDto {
 }
 
 export class CalcularDto {
-  @ApiProperty() @IsUUID()
+  @ApiProperty({ format: 'uuid' }) @IsUUID()
   produtoId: string;
 
-  @ApiProperty({ example: 1 }) @Type(() => Number) @IsInt() @IsPositive()
+  @ApiProperty({ example: 1, minimum: 1, type: 'integer' }) @Type(() => Number) @IsInt() @IsPositive()
   especieId: number;
 
-  @ApiProperty({ example: 12.5, description: 'Peso de cada animal (kg) ou área da horta (m²)' })
+  @ApiProperty({ example: 12.5, description: 'Peso de cada animal (kg) ou área da horta (m²); positivo, até 5.000 e com no máximo 2 casas decimais', minimum: 0, exclusiveMinimum: true, maximum: 5000 })
   @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @IsPositive() @Max(5000)
   medida: number;
 
-  @ApiProperty({ example: 1, description: 'Quantos animais (ou canteiros) com essa mesma medida' })
+  @ApiProperty({ example: 1, description: 'Quantos animais (ou canteiros) com essa mesma medida', minimum: 1, maximum: 1000, type: 'integer' })
   @Type(() => Number) @IsInt() @Min(1) @Max(1000)
   quantidade: number;
 
-  @ApiPropertyOptional({ description: 'Código do QR Code lido, se o acesso veio de um QR' })
+  @ApiPropertyOptional({ description: 'Código do QR Code lido, se o acesso veio de um QR', pattern: '^[A-Za-z0-9_-]{4,16}$' })
   @IsOptional() @Matches(/^[A-Za-z0-9_-]{4,16}$/)
   qrcode?: string;
 

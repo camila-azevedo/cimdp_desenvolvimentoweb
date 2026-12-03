@@ -3,11 +3,11 @@ import { IsBoolean, IsEnum, IsNumber, IsOptional, IsPositive, IsString, Max, Max
 import { CategoriaProduto, UnidadeDose } from '../../generated/prisma/enums';
 
 export class CriarProdutoDto {
-  @ApiProperty({ example: 'Ração Cão Adulto Raças Médias 15 kg' })
+  @ApiProperty({ example: 'Produto fictício para demonstração', minLength: 3, maxLength: 120 })
   @IsString() @MinLength(3) @MaxLength(120)
   nome: string;
 
-  @ApiProperty({ example: 'Marca Fictícia' })
+  @ApiProperty({ example: 'Marca Fictícia', minLength: 2, maxLength: 80 })
   @IsString() @MinLength(2) @MaxLength(80)
   marca: string;
 
@@ -15,7 +15,7 @@ export class CriarProdutoDto {
   @IsEnum(CategoriaProduto)
   categoria: CategoriaProduto;
 
-  @ApiProperty({ example: 15000, description: 'Conteúdo da embalagem, na mesma unidade da dose' })
+  @ApiProperty({ example: 15000, description: 'Conteúdo da embalagem, na mesma unidade da dose', minimum: 0, exclusiveMinimum: true, maximum: 99999999 })
   @IsNumber({ maxDecimalPlaces: 2 }) @IsPositive() @Max(99_999_999)
   conteudoEmbalagem: number;
 
@@ -23,7 +23,7 @@ export class CriarProdutoDto {
   @IsEnum(UnidadeDose)
   unidade: UnidadeDose;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ maxLength: 500 })
   @IsOptional() @IsString() @MaxLength(500)
   descricao?: string;
 }
