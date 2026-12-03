@@ -2,7 +2,7 @@
 
 Sistema web para agropecuárias de pequeno porte. O cliente lê um **QR Code** no balcão, informa o peso do animal (ou a área da horta) e recebe a **dose certa** de ração, medicamento, suplemento ou adubo, além de **quanto tempo a embalagem dura**. Se quiser, recebe um **lembrete no WhatsApp** alguns dias antes de o produto acabar.
 
-> Projeto construído para fins didáticos, aplicado na disciplina de Desenvolvimento Web (CEUB). A aplicação está disponível e hospedada em https://cimdp-dw-site.onrender.com/.
+> Projeto construído para fins didáticos, aplicado na disciplina de Desenvolvimento Web (CEUB). A aplicação é publicada em um servidor com Dokploy (ver [Publicar na internet](#publicar-na-internet-dokploy)).
 > **Produtos, marcas e doses do seed são fictícios.** Não use como orientação real.
 
 ## Stack (orientações do professor)
@@ -61,7 +61,7 @@ npm install
 npm run dev                       # http://localhost:5173
 ```
 
-### Usuários de teste (senha `Senha@123`)
+### Usuários de teste (senha `Senha@123`, só no ambiente local)
 
 | E-mail | Perfil |
 |---|---|
@@ -78,19 +78,23 @@ QR Codes de teste: <http://localhost:5173/q/BALCAO01> (todos os produtos) e <htt
 4. Em **Produtos e doses**, tente cadastrar uma dose de 20 a 30 kg para a ração de cão: o **banco** recusa, porque a faixa se sobrepõe a outra.
 5. Mostre o Swagger em `/api/docs`.
 
-## Publicar na internet (para apresentar sem levar computador)
+## Publicar na internet (Dokploy)
 
-Usa dois serviços gratuitos: **Neon** (banco PostgreSQL) e **Render** (API e site).
+Tudo roda em um servidor com [Dokploy](https://dokploy.com): banco, API e site, definidos em `docker-compose.dokploy.yml`.
 
-1. **Neon** (neon.com): crie uma conta e um projeto. Em *Connect*, **desligue "Connection pooling"** e copie a connection string.
-2. **Render** (render.com): entre com a conta do GitHub, clique em *New > Blueprint* e escolha o repositório. O arquivo `render.yaml` cria a API (`cimdp-api`) e o site (`cimdp-site`).
-3. Preencha as variáveis que o Render pedir:
-   - `DATABASE_URL` e `DATABASE_URL_MIGRATIONS`: a connection string do Neon (a mesma nas duas)
-   - `FRONTEND_URL` e `CORS_ORIGINS`: o endereço do site, ex.: `https://cimdp-site.onrender.com`
-   - `VITE_API_URL`: o endereço da API com `/api`, ex.: `https://cimdp-api.onrender.com/api`
-4. Espere os dois ficarem *Live*. A API já cria as tabelas e carrega os dados fictícios.
+| Container | O que faz |
+|---|---|
+| `banco` | PostgreSQL 16; na primeira subida cria o banco e os usuários `cimdp_owner` / `cimdp_app` |
+| `api` | NestJS; a cada subida aplica as migrations, roda o seed e inicia a API |
+| `site` | nginx com o React; repassa `/api` para a API, então site e API ficam no **mesmo domínio** |
 
-A API gratuita "dorme" depois de 15 minutos sem uso e leva cerca de 1 minuto para acordar. **Abra o site uns 5 minutos antes de apresentar.**
+1. Aponte o DNS do domínio (registro **A**) para o IP do servidor do Dokploy. **Sem domínio próprio:** na aba **Domains** do serviço `site`, use **Generate Domain** (endereço gratuito `*.traefik.me`) e defina `PROTOCOLO=http`. Esse endereço não tem HTTPS: serve para testes e apresentação, não para uso real (senhas trafegam sem criptografia e o PWA não instala).
+2. No Dokploy: *Create Project* → *Create Service* → **Compose**. Em *Provider*, escolha o repositório do GitHub, a branch `main` e o arquivo `docker-compose.dokploy.yml`.
+3. Na aba **Environment**, cole as variáveis do modelo `infra/dokploy/env.example`, preenchidas. Gere senhas e segredos com `openssl rand -hex 32`.
+4. Na aba **Domains**, adicione o domínio no serviço **`site`**, porta **80**, com HTTPS (Let's Encrypt).
+5. Clique em **Deploy**. Confira em `https://SEU-DOMINIO/api/saude`.
+
+O banco e a API não recebem domínio: só o site fica exposto. A senha `Senha@123` vale **só** no computador local; em produção o login usa `SEED_SENHA`, e o deploy falha de propósito sem ela. Configure também o backup do volume `cimdp-dados` (ou um `pg_dump` agendado) no Dokploy.
 
 ## Testes
 

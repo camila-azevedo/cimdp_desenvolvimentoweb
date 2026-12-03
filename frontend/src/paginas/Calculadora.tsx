@@ -62,10 +62,10 @@ export function Calculadora() {
     }
   }
 
-const especie =
-  produto?.especies?.find((e) => e.id === especieId) ??
-  produto?.especies?.[0];
-const ehHorta = especie?.tipo === 'CULTURA';
+  // Só existe espécie depois que o cliente escolhe (ou quando o produto tem uma só,
+  // que escolherProduto já marca). Sem escolha, os passos 3 e 4 ficam escondidos.
+  const especie = produto?.especies.find((e) => e.id === especieId) ?? null;
+  const ehHorta = especie?.tipo === 'CULTURA';
 
   const grupos = useMemo(
     () =>

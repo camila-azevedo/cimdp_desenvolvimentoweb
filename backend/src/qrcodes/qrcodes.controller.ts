@@ -1,4 +1,4 @@
-import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { randomBytes } from 'node:crypto';
@@ -60,7 +60,11 @@ export class QrCodesController {
   @Perfis('ADMIN', 'FUNCIONARIO')
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Gera um novo QR Code' })
-  criar(@Body() dto: CriarQrCodeDto) {
+  async criar(@Body() dto: CriarQrCodeDto) {
+    // QR para produto inativo levaria o cliente a "Produto não encontrado"
+    if (dto.produtoId && !(await this.prisma.produto.findFirst({ where: { id: dto.produtoId, ativo: true }, select: { id: true } }))) {
+      throw new BadRequestException('Escolha um produto ativo para o QR Code');
+    }
     return this.prisma.qrCode.create({ data: { ...dto, codigo: gerarCodigo() } });
   }
 

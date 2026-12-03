@@ -19,7 +19,7 @@ describe('LembretesService (com MOCK do WhatsApp e do banco)', () => {
       $queryRaw: jest.fn().mockResolvedValue([{ id: 'l1', calculo_id: 'c1', cliente_id: 'cl1', tentativas: 0 }]),
       lembrete: {
         findUniqueOrThrow: jest.fn().mockResolvedValue(lembreteDoBanco),
-        update: jest.fn().mockResolvedValue({}),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
     };
     const mensageiro: Mensageiro = { enviar };
@@ -40,7 +40,7 @@ describe('LembretesService (com MOCK do WhatsApp e do banco)', () => {
     expect(texto).toContain('Ração Cão 15 kg');
     expect(texto).toContain('02/02/2027');
     expect(texto).toContain('/descadastro/tok-123');
-    expect(prisma.lembrete.update).toHaveBeenCalledWith(
+    expect(prisma.lembrete.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ status: 'ENVIADO' }) }),
     );
   });
@@ -50,11 +50,24 @@ describe('LembretesService (com MOCK do WhatsApp e do banco)', () => {
     const { service, prisma } = montar(enviar);
 
     await expect(service.processarPendentes()).resolves.toEqual({ enviados: 0, falhas: 1 });
-    expect(prisma.lembrete.update).toHaveBeenCalledWith(
+    expect(prisma.lembrete.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ status: 'FALHOU', ultimoErro: 'WhatsApp respondeu 500' }),
       }),
     );
+  });
+
+  it('se o banco falhar ao ler o lembrete, não fica travado em ENVIANDO', async () => {
+    const enviar = jest.fn();
+    const { service, prisma } = montar(enviar);
+    prisma.lembrete.findUniqueOrThrow.mockRejectedValue(new Error('conexão perdida'));
+
+    await expect(service.processarPendentes()).resolves.toEqual({ enviados: 0, falhas: 1 });
+    expect(enviar).not.toHaveBeenCalled();
+    expect(prisma.lembrete.updateMany).toHaveBeenCalledWith({
+      where: { id: 'l1', status: 'ENVIANDO' },
+      data: expect.objectContaining({ status: 'FALHOU', ultimoErro: 'conexão perdida' }),
+    });
   });
 
   it('sem lembretes vencidos, não chama o WhatsApp', async () => {

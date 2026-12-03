@@ -23,7 +23,7 @@ export class RegrasController {
   @Get()
   @ApiQuery({ name: 'produtoId', required: false })
   @ApiOperation({ summary: 'Lista regras (filtra por produto)' })
-  listar(@Query('produtoId') produtoId?: string) {
+  listar(@Query('produtoId', new ParseUUIDPipe({ optional: true, exceptionFactory: () => new BadRequestException('Produto inválido') })) produtoId?: string) {
     return this.prisma.regraDosagem.findMany({
       where: produtoId ? { produtoId } : undefined,
       orderBy: [{ produtoId: 'asc' }, { especieId: 'asc' }, { faixaMin: 'asc' }],

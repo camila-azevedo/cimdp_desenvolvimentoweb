@@ -61,6 +61,21 @@ describe('Calculadora', () => {
     expect(corpo).toMatchObject({ produtoId: 'p1', especieId: 1, medida: 15, quantidade: 1 });
   });
 
+  it('com mais de uma espécie, só pede o peso depois que o cliente escolhe', async () => {
+    fetchMock.mockImplementation((url: string) =>
+      url === '/api/produtos'
+        ? resposta([PRODUTO])
+        : resposta({ ...PRODUTO, especies: [{ id: 1, nome: 'Cão', tipo: 'ANIMAL' }, { id: 2, nome: 'Gato', tipo: 'ANIMAL' }] }),
+    );
+    const user = userEvent.setup();
+    abrir();
+    await user.click(await screen.findByRole('radio', { name: /Ração Cão Adulto/ }));
+    await screen.findByRole('radio', { name: 'Gato' });
+    expect(screen.queryByRole('button', { name: 'Calcular dose' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Gato' }));
+    expect(await screen.findByLabelText('Peso de cada gato (kg)')).toBeInTheDocument();
+  });
+
   it('aceita vírgula no peso', async () => {
     await preencher('12,5');
     await screen.findByRole('heading', { name: /Resultado/ });

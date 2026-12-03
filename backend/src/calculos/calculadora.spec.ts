@@ -1,4 +1,4 @@
-import { calcularDataLembrete, calcularDosagem, RegraParaCalculo } from './calculadora';
+import { calcularDataLembrete, calcularDosagem, diaEmBrasilia, RegraParaCalculo } from './calculadora';
 
 const HOJE = new Date('2026-12-02T15:00:00Z');
 const racaoPorKg: RegraParaCalculo = { baseCalculo: 'POR_UNIDADE_DE_MEDIDA', doseValor: 8, vezesPorDia: 2, intervaloDias: 1 };
@@ -74,5 +74,25 @@ describe('calcularDataLembrete', () => {
 
   it('não agenda se o produto acaba em menos de 4 dias', () => {
     expect(calcularDataLembrete(new Date('2026-12-04T00:00:00Z'), HOJE)).toBeNull();
+  });
+});
+
+describe('datas no fuso de Brasília', () => {
+  // 22h de 2/12 em Brasília = 01h de 3/12 em UTC
+  const NOITE = new Date('2026-12-03T01:00:00Z');
+
+  it('cálculo feito à noite conta a partir do dia de Brasília, não do dia UTC', () => {
+    const r = calcularDosagem({ regra: racaoPorKg, conteudoEmbalagem: 15000, medida: 15, quantidade: 1, inicio: NOITE });
+    expect(r.dataTermino.toISOString().slice(0, 10)).toBe('2027-02-02');
+  });
+
+  it('diaEmBrasilia devolve a meia-noite UTC do dia local', () => {
+    expect(diaEmBrasilia(NOITE).toISOString()).toBe('2026-12-02T00:00:00.000Z');
+    expect(diaEmBrasilia(HOJE).toISOString()).toBe('2026-12-02T00:00:00.000Z');
+  });
+
+  it('o "amanhã" do lembrete também é o de Brasília', () => {
+    // Acaba em 6/12 -> lembrete em 3/12, que à noite de 2/12 ainda é "amanhã"
+    expect(calcularDataLembrete(new Date('2026-12-06T00:00:00Z'), NOITE)?.toISOString()).toBe('2026-12-03T12:00:00.000Z');
   });
 });

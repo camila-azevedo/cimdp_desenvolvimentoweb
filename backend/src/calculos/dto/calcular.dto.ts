@@ -14,7 +14,9 @@ export function normalizarWhatsapp(valor: unknown): unknown {
 export class PedidoLembreteDto {
   @ApiProperty({ example: 'Maria' })
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
-  @IsString() @MinLength(2) @MaxLength(80)
+  @IsString({ message: 'Informe seu nome' })
+  @MinLength(2, { message: 'O nome precisa ter pelo menos 2 letras' })
+  @MaxLength(80, { message: 'O nome pode ter no máximo 80 caracteres' })
   nome: string;
 
   @ApiProperty({ example: '(61) 99999-8888' })
@@ -24,28 +26,34 @@ export class PedidoLembreteDto {
 
   /** LGPD: o cliente precisa marcar que aceita receber a mensagem */
   @ApiProperty({ example: true })
-  @IsBoolean()
+  @IsBoolean({ message: 'É preciso aceitar receber o lembrete no WhatsApp' })
   @Equals(true, { message: 'É preciso aceitar receber o lembrete no WhatsApp' })
   consentimento: boolean;
 }
 
 export class CalcularDto {
-  @ApiProperty() @IsUUID()
+  @ApiProperty() @IsUUID('all', { message: 'Escolha um produto válido' })
   produtoId: string;
 
-  @ApiProperty({ example: 1 }) @Type(() => Number) @IsInt() @IsPositive()
+  @ApiProperty({ example: 1 }) @Type(() => Number)
+  @IsInt({ message: 'Escolha para quem é o produto' }) @IsPositive({ message: 'Escolha para quem é o produto' })
   especieId: number;
 
   @ApiProperty({ example: 12.5, description: 'Peso de cada animal (kg) ou área da horta (m²)' })
-  @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @IsPositive() @Max(5000)
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Informe o peso ou a área com no máximo 2 casas decimais' })
+  @IsPositive({ message: 'O peso ou a área precisa ser maior que zero' })
+  @Max(5000, { message: 'O peso ou a área pode ser no máximo 5000' })
   medida: number;
 
   @ApiProperty({ example: 1, description: 'Quantos animais (ou canteiros) com essa mesma medida' })
-  @Type(() => Number) @IsInt() @Min(1) @Max(1000)
+  @Type(() => Number)
+  @IsInt({ message: 'A quantidade precisa ser um número inteiro' })
+  @Min(1, { message: 'A quantidade mínima é 1' }) @Max(1000, { message: 'A quantidade máxima é 1000' })
   quantidade: number;
 
   @ApiPropertyOptional({ description: 'Código do QR Code lido, se o acesso veio de um QR' })
-  @IsOptional() @Matches(/^[A-Za-z0-9_-]{4,16}$/)
+  @IsOptional() @Matches(/^[A-Za-z0-9_-]{4,16}$/, { message: 'QR Code inválido' })
   qrcode?: string;
 
   @ApiPropertyOptional({ type: PedidoLembreteDto })

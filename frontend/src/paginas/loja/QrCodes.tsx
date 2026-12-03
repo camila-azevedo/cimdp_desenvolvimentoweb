@@ -18,7 +18,9 @@ interface QrCode {
 
 export function QrCodes() {
   const qrs = useDados<QrCode[]>('/qrcodes');
-  const produtos = useDados<{ id: string; nome: string }[]>('/produtos/todos');
+  const produtos = useDados<{ id: string; nome: string; ativo: boolean }[]>('/produtos/todos');
+  // Produto inativo não abre na calculadora: não pode ser destino de QR novo
+  const produtosAtivos = produtos.dados?.filter((p) => p.ativo);
   const chamar = useChamadaLoja();
   const [descricao, setDescricao] = useState('');
   const [produtoId, setProdutoId] = useState('');
@@ -80,7 +82,7 @@ export function QrCodes() {
             <label htmlFor="qr-produto" className="mb-1 block font-bold">Abrir direto em um produto (opcional)</label>
             <select id="qr-produto" className="campo" value={produtoId} onChange={(e) => setProdutoId(e.target.value)}>
               <option value="">Não, mostrar todos</option>
-              {produtos.dados?.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+              {produtosAtivos?.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
             </select>
           </div>
           {erro && <Aviso tipo="erro">{erro}</Aviso>}

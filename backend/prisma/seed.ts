@@ -25,16 +25,24 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')
 
 async function main() {
   // ------------------------------------------------------------ usuários
-  // Senha de todos: Senha@123
-  const senhaHash = await bcrypt.hash('Senha@123', 10);
+  // Local e testes: senha Senha@123. Publicado na internet (NODE_ENV=production,
+  // como no Dokploy), a senha conhecida do repositório NÃO é aceita: é obrigatório
+  // definir SEED_SENHA, e ela substitui a senha dos usuários já existentes.
+  const senhaDefinida = process.env.SEED_SENHA?.trim();
+  const publicado = process.env.NODE_ENV === 'production' || !!process.env.RENDER;
+  if (publicado && (!senhaDefinida || senhaDefinida.length < 12 || senhaDefinida === 'Senha@123')) {
+    throw new Error('Em produção defina SEED_SENHA (mínimo de 12 caracteres) antes de rodar o seed.');
+  }
+  const senhaHash = await bcrypt.hash(senhaDefinida || 'Senha@123', 10);
+  const atualizarSenha = senhaDefinida ? { senhaHash } : {};
   const dona = await prisma.usuario.upsert({
     where: { email: 'dona@cimdp.app' },
-    update: {},
+    update: atualizarSenha,
     create: { id: id(1), nome: 'Dona da Loja', email: 'dona@cimdp.app', senhaHash, perfil: 'ADMIN' },
   });
   await prisma.usuario.upsert({
     where: { email: 'balcao@cimdp.app' },
-    update: {},
+    update: atualizarSenha,
     create: { id: id(2), nome: 'Funcionário do Balcão', email: 'balcao@cimdp.app', senhaHash, perfil: 'FUNCIONARIO' },
   });
 
@@ -134,25 +142,29 @@ async function main() {
       });
     }
 
-    // Cliente de exemplo com um lembrete JÁ vencido, para demonstrar o envio
-    const maria = await prisma.cliente.create({
-      data: { nome: 'Maria (exemplo)', whatsapp: '5561999990001', consentimento: true, consentimentoEm: hoje },
-    });
-    const calculoMaria = await prisma.calculo.create({
-      data: {
-        produtoId: id(102), especieId: 2, regraId: id(203), clienteId: maria.id, medida: 4, quantidade: 1,
-        dosePorAplicacao: 30, unidade: 'G', vezesPorDia: 2, intervaloDias: 1, duracaoDias: 50,
-        dataTermino: new Date(hoje.getTime() + 3 * 86_400_000), criadoEm: new Date(hoje.getTime() - 47 * 86_400_000),
-      },
-    });
-    await prisma.lembrete.create({
-      data: { calculoId: calculoMaria.id, clienteId: maria.id, enviarEm: new Date(hoje.getTime() - 60 * 60 * 1000) },
-    });
+    // Cliente de exemplo com um lembrete JÁ vencido, para demonstrar o envio.
+    // Só com o WhatsApp simulado: com credenciais reais a mensagem iria para
+    // um número de telefone de verdade.
+    if (!process.env.WHATSAPP_TOKEN) {
+      const maria = await prisma.cliente.create({
+        data: { nome: 'Maria (exemplo)', whatsapp: '5561999990001', consentimento: true, consentimentoEm: hoje },
+      });
+      const calculoMaria = await prisma.calculo.create({
+        data: {
+          produtoId: id(102), especieId: 2, regraId: id(203), clienteId: maria.id, medida: 4, quantidade: 1,
+          dosePorAplicacao: 30, unidade: 'G', vezesPorDia: 2, intervaloDias: 1, duracaoDias: 50,
+          dataTermino: new Date(hoje.getTime() + 3 * 86_400_000), criadoEm: new Date(hoje.getTime() - 47 * 86_400_000),
+        },
+      });
+      await prisma.lembrete.create({
+        data: { calculoId: calculoMaria.id, clienteId: maria.id, enviarEm: new Date(hoje.getTime() - 60 * 60 * 1000) },
+      });
+    }
     await prisma.qrCode.update({ where: { id: id(301) }, data: { leituras: 27 } });
     await prisma.qrCode.update({ where: { id: id(302) }, data: { leituras: 14 } });
   }
 
-  console.log('Seed concluído. Login: dona@cimdp.app / Senha@123');
+  console.log(`Seed concluído. Login: dona@cimdp.app / ${senhaDefinida ? '(senha de SEED_SENHA)' : 'Senha@123'}`);
 }
 
 main()
