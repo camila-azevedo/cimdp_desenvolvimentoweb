@@ -1,7 +1,10 @@
 # =============================================================================
 # CIMDP - produção no Dokploy (serviço do tipo "Docker Compose")
 #
-# Três containers na mesma rede interna:
+# Três containers na rede dokploy-network, que já existe no servidor (criar uma
+# rede nova por projeto esgota as faixas de IP do Docker: "all predefined address
+# pools have been fully subnetted"). Como a rede é compartilhada com outros
+# projetos, os containers se chamam por nomes únicos: cimdp-banco e cimdp-api.
 #   banco -> PostgreSQL 16 com os usuários cimdp_owner e cimdp_app
 #   api   -> NestJS; na subida aplica migrations, cria o 1º administrador
 #            (se CIMDP_ADMIN_* estiverem definidas) e inicia. Não roda o seed.
@@ -25,6 +28,9 @@ services:
       TZ: America/Sao_Paulo
     volumes:
       - cimdp-dados:/var/lib/postgresql/data
+    networks:
+      default:
+        aliases: [cimdp-banco]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d cimdp"]
       interval: 5s
@@ -37,8 +43,8 @@ services:
       banco:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://cimdp_app:${DB_APP_PASSWORD}@banco:5432/cimdp
-      DATABASE_URL_MIGRATIONS: postgresql://cimdp_owner:${DB_OWNER_PASSWORD}@banco:5432/cimdp
+      DATABASE_URL: postgresql://cimdp_app:${DB_APP_PASSWORD}@cimdp-banco:5432/cimdp
+      DATABASE_URL_MIGRATIONS: postgresql://cimdp_owner:${DB_OWNER_PASSWORD}@cimdp-banco:5432/cimdp
       JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET}
       # Primeiro administrador: preencha só até o primeiro deploy e depois apague
       CIMDP_ADMIN_NAME: ${CIMDP_ADMIN_NAME:-}
@@ -60,6 +66,9 @@ services:
       timeout: 5s
       start_period: 60s
       retries: 5
+    networks:
+      default:
+        aliases: [cimdp-api]
 
   site:
     build:
@@ -71,6 +80,11 @@ services:
       - api
     expose:
       - "80"
+
+networks:
+  default:
+    name: dokploy-network
+    external: true
 
 volumes:
   cimdp-dados:
