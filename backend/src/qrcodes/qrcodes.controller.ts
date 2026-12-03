@@ -1,4 +1,4 @@
-import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, Res, UseGuards } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
@@ -76,11 +76,15 @@ export class QrCodesController {
   @UseGuards(JwtAuthGuard, PerfisGuard)
   @Perfis('ADMIN', 'FUNCIONARIO')
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Gera QR Code', description: 'Exige Bearer JWT e perfil ADMIN ou FUNCIONARIO. O código é gerado pelo servidor.' })
+  @ApiOperation({ summary: 'Gera QR Code', description: 'Exige Bearer JWT e perfil ADMIN ou FUNCIONARIO. O código é gerado pelo servidor; se informado, o produto precisa estar ativo.' })
   @ApiBody({ type: CriarQrCodeDto })
   @ApiResponse({ status: 201, description: 'QR Code criado.', schema: { example: { id: '44444444-4444-4444-8444-444444444444', codigo: 'CODIGO01', descricao: 'Local fictício de instalação', produtoId: null, leituras: 0, ultimaLeitura: null, ativo: true, criadoEm: '2026-12-03T12:00:00.000Z' } } })
   @ApiErrosSwagger(400, 401, 403, 422, 429, 500)
-  criar(@Body() dto: CriarQrCodeDto) {
+  async criar(@Body() dto: CriarQrCodeDto) {
+    // QR para produto inativo levaria o cliente a "Produto não encontrado"
+    if (dto.produtoId && !(await this.prisma.produto.findFirst({ where: { id: dto.produtoId, ativo: true }, select: { id: true } }))) {
+      throw new BadRequestException('Escolha um produto ativo para o QR Code');
+    }
     return this.prisma.qrCode.create({ data: { ...dto, codigo: gerarCodigo() } });
   }
 

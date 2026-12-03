@@ -2,7 +2,7 @@
 
 Sistema web para agropecuárias de pequeno porte. O cliente lê um **QR Code** no balcão, informa o peso do animal (ou a área da horta) e recebe a **dose certa** de ração, medicamento, suplemento ou adubo, além de **quanto tempo a embalagem dura**. Se quiser, recebe um **lembrete no WhatsApp** alguns dias antes de o produto acabar.
 
-> Projeto construído para fins didáticos, aplicado na disciplina de Desenvolvimento Web (CEUB). A aplicação está disponível e hospedada em https://cimdp-dw-site.onrender.com/.
+> Projeto construído para fins didáticos, aplicado na disciplina de Desenvolvimento Web (CEUB). A aplicação é publicada em um servidor com Dokploy (ver [Publicar na internet](#publicar-na-internet-dokploy)).
 > **Produtos, marcas e doses do seed são fictícios.** Não use como orientação real.
 
 ## Stack (orientações do professor)
@@ -41,7 +41,7 @@ O `.env.example` contém somente placeholders para uso local. Copie-o para `.env
 | `JWT_SECRET` | Segredo para assinar e validar JWTs. | Obrigatória para iniciar a API; use valor aleatório forte. |
 | `CORS_ORIGINS` | Origens web autorizadas, separadas por vírgula e sem caminhos. | Opcional; local usa `http://localhost:5173`. |
 | `FRONTEND_URL` | Base dos links de QR Code e descadastro enviados em mensagens. | Opcional; local usa `http://localhost:5173`. |
-| `PORT` | Porta HTTP da API. | Opcional; padrão `3000`; Render fornece a porta em produção. |
+| `PORT` | Porta HTTP da API. | Opcional; padrão `3000` (também no Dokploy). |
 | `CIMDP_DEMO_PASSWORD` | Senha comum das contas fictícias criadas pelo seed. | Necessária somente ao executar o seed; mínimo 12 caracteres e máximo 72 bytes. |
 | `NODE_ENV` | O seed permite somente os valores `development` e `test`. | Jest define `test`; configure `development` apenas para seed manual local. |
 | `CIMDP_ALLOW_DEMO_SEED` | Opt-in explícito para rodar o seed fictício. | Defina temporariamente como `true`; ausente por padrão e nunca usar em produção. |
@@ -50,9 +50,9 @@ O `.env.example` contém somente placeholders para uso local. Copie-o para `.env
 | `WHATSAPP_PHONE_NUMBER_ID` | ID do número usado no endpoint de envio da WhatsApp Cloud API. | Necessária junto com `WHATSAPP_TOKEN`. |
 | `WHATSAPP_API_VERSION` | Versão da Graph API. | Opcional; padrão `v21.0`. |
 | `WHATSAPP_TEMPLATE` | Nome do template aprovado pela Meta. | Opcional; padrão `lembrete_recompra`. |
-| `VITE_API_URL` | URL base da API usada pelo site estático no Render, terminada em `/api`. | Necessária no serviço frontend do Blueprint; não é variável do backend. |
-| `NODE_VERSION` | Versão do Node selecionada pelo Blueprint Render. | Definida como `22` no serviço API e frontend. |
-| `CYPRESS_INSTALL_BINARY` | Controla a instalação do binário Cypress durante `npm ci` do frontend. | CI/Render definem `0` porque o build não executa Cypress. |
+| `VITE_API_URL` | URL base da API usada pelo site, terminada em `/api`. | Opcional; padrão `/api` (no Dokploy o nginx repassa `/api`, então não é preciso definir); não é variável do backend. |
+| `TRUST_PROXY` | Quantos proxies ficam na frente da API, para o limite de requisições usar o IP real do cliente. | `2` no Dokploy (Traefik + nginx), já definido no compose; `0` localmente. |
+| `CYPRESS_INSTALL_BINARY` | Controla a instalação do binário Cypress durante `npm ci` do frontend. | O CI e o Dockerfile do site definem `0` porque o build não executa Cypress. |
 
 O provisionamento do primeiro administrador usa temporariamente as três variáveis acima e `DATABASE_URL`. Defina-as por um mecanismo seguro somente durante a execução e remova-as depois. As flags de seed não entram nos templates para que a carga fictícia permaneça desativada por padrão: o seed exige `NODE_ENV=development` ou `test` e `CIMDP_ALLOW_DEMO_SEED=true`; nunca habilite essa flag em produção.
 
@@ -127,30 +127,25 @@ QR Codes de teste: <http://localhost:5173/q/BALCAO01> (todos os produtos) e <htt
 4. Em **Produtos e doses**, tente cadastrar uma dose de 20 a 30 kg para a ração de cão: o **banco** recusa, porque a faixa se sobrepõe a outra.
 5. Mostre o Swagger em `/api/docs`.
 
-## Deploy no Render
+## Publicar na internet (Dokploy)
 
-O Blueprint `render.yaml` define a API `cimdp-dw-api` e o site estático `cimdp-dw-site`. O banco PostgreSQL é externo (por exemplo, Neon).
+Tudo roda em um servidor com [Dokploy](https://dokploy.com): banco, API e site, definidos em `docker-compose.dokploy.yml`.
 
-1. Crie o PostgreSQL e configure duas credenciais distintas: `cimdp_owner`, usada somente para criar/aplicar migrations, e `cimdp_app`, usada em runtime pela API. A role da aplicação deve ter `CONNECT`, `USAGE` no schema, DML nas tabelas/sequências e `EXECUTE` nas funções necessárias, mas sem privilégios de DDL. Configure privilégios padrão para objetos futuros criados por `cimdp_owner`.
-2. No Neon, desligue **Connection pooling** para essas conexões e obtenha a URL de cada role. Não reutilize a mesma URL nos dois campos.
-3. No Render, crie um Blueprint a partir do repositório e preencha as variáveis:
-    - `DATABASE_URL`: URL da role `cimdp_app`, utilizada pela API em runtime.
-    - `DATABASE_URL_MIGRATIONS`: URL da role `cimdp_owner`, utilizada no build para `prisma migrate deploy`.
-    - `JWT_SECRET`: gerado pelo Render conforme `render.yaml`; mantenha-o como segredo.
-    - `FRONTEND_URL`: origem pública do site, por exemplo `https://cimdp-dw-site.onrender.com`.
-    - `CORS_ORIGINS`: origem autorizada do site, sem caminho ou `/api`.
-    - `VITE_API_URL`: URL pública da API terminada em `/api`, por exemplo `https://cimdp-dw-api.onrender.com/api`.
-4. O blueprint fixa Node.js 22, gera o Prisma Client, aplica migrations e executa o build. O deploy **não executa seed**; dados fictícios e contas do seed não são criados em produção.
-5. Após a API estar disponível, provisione o primeiro administrador uma única vez a partir de uma máquina confiável com acesso ao banco. Defina `DATABASE_URL` com a URL de `cimdp_app` e forneça `CIMDP_ADMIN_NAME`, `CIMDP_ADMIN_EMAIL` e `CIMDP_ADMIN_PASSWORD` usando variáveis temporárias/gerenciador de segredos. Na pasta `backend`, execute `npx tsx prisma/provisionar-admin.ts`; depois remova as variáveis. A senha deve ter pelo menos 12 caracteres e no máximo 72 bytes. O script grava somente hash bcrypt e recusa criar outro administrador se já existir um.
-6. Os serviços Render gratuitos podem suspender a API quando ociosa; confirme o estado *Live* antes da apresentação.
+| Container | O que faz |
+|---|---|
+| `banco` | PostgreSQL 16; na primeira subida cria o banco e as roles `cimdp_owner` (migrations) e `cimdp_app` (runtime) |
+| `api` | NestJS; a cada subida aplica as migrations e inicia a API. **Não executa o seed**: produção não recebe dados nem contas fictícias |
+| `site` | nginx com o React; repassa `/api` para a API, então site e API ficam no **mesmo domínio** (sem `VITE_API_URL` nem CORS entre domínios) |
 
-URLs públicas, quando o serviço estiver ativo:
+1. No Dokploy: *Create Project* → *Create Service* → **Compose**. Em *Provider*, escolha o repositório do GitHub, a branch e o arquivo `docker-compose.dokploy.yml`.
+2. Na aba **Environment**, cole as variáveis do modelo `infra/dokploy/env.example`, preenchidas. Gere senhas e segredos com `openssl rand -hex 32`.
+3. Na aba **Domains**, adicione um domínio no serviço **`site`**, porta **80**:
+   - **Domínio próprio:** aponte o DNS (registro **A**) para o IP do servidor, ative HTTPS (Let's Encrypt) e use `PROTOCOLO=https`.
+   - **Sem domínio próprio:** use **Generate Domain** (endereço gratuito gerado pelo Dokploy) e `PROTOCOLO=http`. Esse endereço não tem HTTPS: serve para testes e apresentação, não para uso real (senhas trafegam sem criptografia e o PWA não instala).
+4. Clique em **Deploy** e confira em `PROTOCOLO://DOMINIO/api/saude`.
+5. **Primeiro administrador:** preencha `CIMDP_ADMIN_NAME`, `CIMDP_ADMIN_EMAIL` e `CIMDP_ADMIN_PASSWORD` (mínimo de 12 caracteres) antes do primeiro deploy. Na subida, a API executa `prisma/provisionar-admin.ts`, que grava só o hash bcrypt e recusa criar outro administrador se já existir um. Depois do primeiro deploy, **apague essas três variáveis** do Dokploy.
 
-- Site: <https://cimdp-dw-site.onrender.com/>
-- API: <https://cimdp-dw-api.onrender.com/api>
-- Swagger UI: <https://cimdp-dw-api.onrender.com/api/docs>
-- OpenAPI JSON: <https://cimdp-dw-api.onrender.com/api/docs-json>
-- OpenAPI YAML: <https://cimdp-dw-api.onrender.com/api/docs-yaml>
+O banco e a API não recebem domínio: só o site fica exposto. Configure também o backup do volume `cimdp-dados` (ou um `pg_dump` agendado) no Dokploy.
 
 ## Funcionalidades da API
 
@@ -174,7 +169,7 @@ As listagens administrativas de `GET /api/produtos/todos`, `GET /api/regras`, `G
 
 O corpo dessas quatro respostas permanece um array para compatibilidade com os consumidores existentes. A paginação é informada no cabeçalho `X-Pagination`, em JSON, por exemplo: `{"page":1,"limit":50,"total":125,"totalPages":3}`.
 
-Em desenvolvimento, acesse `http://localhost:3000/api/docs`; os documentos OpenAPI estão em `http://localhost:3000/api/docs-json` e `http://localhost:3000/api/docs-yaml`. No Render, use os caminhos equivalentes no domínio da API indicado acima.
+Em desenvolvimento, acesse `http://localhost:3000/api/docs`; os documentos OpenAPI estão em `http://localhost:3000/api/docs-json` e `http://localhost:3000/api/docs-yaml`. Em produção (Dokploy), use os mesmos caminhos no domínio do site, porque o nginx repassa `/api` para a API.
 
 ## Testes
 
@@ -246,4 +241,4 @@ npx prisma migrate dev --create-only --name minha_regra
 npx prisma migrate dev
 ```
 
-Para aplicar migrations já criadas em ambiente de deploy, use `npm run prisma:migrate` (executa `prisma migrate deploy` com `DATABASE_URL_MIGRATIONS`). Uma migration já aplicada **nunca é editada**: qualquer mudança vira um arquivo novo. O seed é separado de migrations e não roda automaticamente no Render.
+Para aplicar migrations já criadas em ambiente de deploy, use `npm run prisma:migrate` (executa `prisma migrate deploy` com `DATABASE_URL_MIGRATIONS`). Uma migration já aplicada **nunca é editada**: qualquer mudança vira um arquivo novo. O seed é separado de migrations e não roda automaticamente em produção (Dokploy).

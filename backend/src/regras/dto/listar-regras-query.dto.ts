@@ -5,6 +5,6 @@ import { PaginacaoQueryDto } from '../../common/paginacao.dto';
 export class ListarRegrasQueryDto extends PaginacaoQueryDto {
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
-  @IsUUID()
+  @IsUUID('all', { message: 'Produto inválido' })
   produtoId?: string;
 }

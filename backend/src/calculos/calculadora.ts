@@ -47,6 +47,19 @@ export interface ResultadoCalculo {
 
 const arredondar = (valor: number, casas = 3) => Math.round(valor * 10 ** casas) / 10 ** casas;
 
+const DIA_EM_BRASILIA = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+/**
+ * O dia do calendário em Brasília, como data à meia-noite UTC (o formato da
+ * coluna DATE). Sem isso, um cálculo feito depois das 21h já contaria como o
+ * dia seguinte, porque em UTC já é amanhã.
+ */
+export function diaEmBrasilia(instante: Date): Date {
+  return new Date(`${DIA_EM_BRASILIA.format(instante)}T00:00:00Z`);
+}
+
 export function calcularDosagem(e: EntradaCalculo): ResultadoCalculo {
   if (!(e.medida > 0)) throw new RangeError('A medida (peso ou área) precisa ser maior que zero');
   if (!Number.isInteger(e.quantidade) || e.quantidade < 1) throw new RangeError('A quantidade precisa ser um inteiro maior que zero');
@@ -65,8 +78,7 @@ export function calcularDosagem(e: EntradaCalculo): ResultadoCalculo {
   //      vermífugo a cada 90 dias, 4 comprimidos -> 360 dias até a próxima compra.
   const duracaoDias = Math.floor(aplicacoesPorEmbalagem / e.regra.vezesPorDia) * e.regra.intervaloDias;
 
-  const dataTermino = new Date(e.inicio);
-  dataTermino.setUTCHours(0, 0, 0, 0);
+  const dataTermino = diaEmBrasilia(e.inicio);
   dataTermino.setUTCDate(dataTermino.getUTCDate() + duracaoDias);
 
   return {
@@ -92,7 +104,7 @@ export function calcularDataLembrete(dataTermino: Date, agora: Date): Date | nul
   lembrete.setUTCDate(lembrete.getUTCDate() - DIAS_ANTES);
   lembrete.setUTCHours(12, 0, 0, 0);
 
-  const amanha = new Date(agora);
+  const amanha = diaEmBrasilia(agora);
   amanha.setUTCDate(amanha.getUTCDate() + 1);
   amanha.setUTCHours(12, 0, 0, 0);
 

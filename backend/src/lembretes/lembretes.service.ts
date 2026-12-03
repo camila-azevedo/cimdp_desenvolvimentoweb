@@ -47,12 +47,16 @@ export class LembretesService {
     const urlFront = this.config.get('FRONTEND_URL', 'http://localhost:5173');
 
     for (const r of reservados) {
-      const dados = await this.prisma.lembrete.findUniqueOrThrow({
-        where: { id: r.id },
-        include: { cliente: true, calculo: { include: { produto: true } } },
-      });
-
+      // Tudo dentro do try: qualquer erro (banco ou WhatsApp) devolve o lembrete
+      // para FALHOU em vez de deixá-lo travado em ENVIANDO e parar o laço.
+      // As gravações só valem se o lembrete ainda estiver ENVIANDO: se o cliente
+      // se descadastrou no meio do envio, o CANCELADO não é sobrescrito.
+      const reservado = { id: r.id, status: 'ENVIANDO' as const };
       try {
+        const dados = await this.prisma.lembrete.findUniqueOrThrow({
+          where: { id: r.id },
+          include: { cliente: true, calculo: { include: { produto: true } } },
+        });
         await this.mensageiro.enviar(
           dados.cliente.whatsapp,
           montarTextoLembrete({
@@ -62,18 +66,21 @@ export class LembretesService {
             linkDescadastro: `${urlFront}/descadastro/${dados.cliente.tokenDescadastro}`,
           }),
         );
-        await this.prisma.lembrete.update({
-          where: { id: r.id },
+        await this.prisma.lembrete.updateMany({
+          where: reservado,
           data: { status: 'ENVIADO', enviadoEm: new Date(), tentativas: { increment: 1 }, ultimoErro: null },
         });
         enviados++;
       } catch (erro) {
-        // Volta para FALHOU: o agendador tenta de novo, até 5 vezes
-        await this.prisma.lembrete.update({
-          where: { id: r.id },
-          data: { status: 'FALHOU', tentativas: { increment: 1 }, ultimoErro: String((erro as Error).message).slice(0, 300) },
-        });
         falhas++;
+        // Volta para FALHOU: o agendador tenta de novo, até 5 vezes. Se nem isso
+        // gravar (banco fora do ar), a reserva expira em 15 min e ele é retomado.
+        await this.prisma.lembrete
+          .updateMany({
+            where: reservado,
+            data: { status: 'FALHOU', tentativas: { increment: 1 }, ultimoErro: String((erro as Error)?.message).slice(0, 300) },
+          })
+          .catch((e: Error) => this.logger.error(`Não foi possível registrar a falha do lembrete ${r.id}: ${e.message}`));
       }
     }
     if (reservados.length) this.logger.log(`Lembretes: ${enviados} enviados, ${falhas} falhas`);

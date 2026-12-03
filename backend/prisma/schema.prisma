@@ -209,6 +209,8 @@ model Lembrete {
   tentativas    Int            @default(0) @db.SmallInt
   ultimoErro    String?        @map("ultimo_erro") @db.VarChar(300)
   enviadoEm     DateTime?      @map("enviado_em") @db.Timestamptz(3)
+  /// Quando o agendador reservou o envio (recupera lembretes travados em ENVIANDO)
+  reservadoEm   DateTime?      @map("reservado_em") @db.Timestamptz(3)
   criadoEm      DateTime       @default(now()) @map("criado_em") @db.Timestamptz(3)
 
   calculo  Calculo @relation(fields: [calculoId], references: [id])
