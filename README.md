@@ -8,6 +8,10 @@ Sistema web para agropecuárias de pequeno porte. O cliente lê um **QR Code** n
 **Documento de arquitetura:** [docs/Documento-de-Arquitetura.pdf](docs/Documento-de-Arquitetura.pdf) (Camila, Marcia, Marcela e Giovana).
 
 ## Stack (orientações do professor)
+> Projeto construído para fins didáticos, aplicado na disciplina de Desenvolvimento Web (CEUB). A aplicação está disponível e hospedada em  https://cimdp-dw-site.onrender.com/loja/entrar e https://cimdp-dw-site.onrender.com/.
+> **Produtos, marcas e doses do seed são fictícios.** Não use como orientação real.
+
+## Stack 
 
 | Camada | Tecnologia |
 |---|---|
