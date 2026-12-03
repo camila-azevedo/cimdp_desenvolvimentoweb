@@ -5,7 +5,7 @@ Sistema web para agropecuárias de pequeno porte. O cliente lê um **QR Code** n
 > Projeto construído para fins didáticos, aplicado na disciplina de Desenvolvimento Web (CEUB). A aplicação está disponível e hospedada em https://cimdp-dw-site.onrender.com/.
 > **Produtos, marcas e doses do seed são fictícios.** Não use como orientação real.
 
-## Stack (orientações do professor)
+## Stack 
 
 | Camada | Tecnologia |
 |---|---|
@@ -78,19 +78,6 @@ QR Codes de teste: <http://localhost:5173/q/BALCAO01> (todos os produtos) e <htt
 4. Em **Produtos e doses**, tente cadastrar uma dose de 20 a 30 kg para a ração de cão: o **banco** recusa, porque a faixa se sobrepõe a outra.
 5. Mostre o Swagger em `/api/docs`.
 
-## Publicar na internet (para apresentar sem levar computador)
-
-Usa dois serviços gratuitos: **Neon** (banco PostgreSQL) e **Render** (API e site).
-
-1. **Neon** (neon.com): crie uma conta e um projeto. Em *Connect*, **desligue "Connection pooling"** e copie a connection string.
-2. **Render** (render.com): entre com a conta do GitHub, clique em *New > Blueprint* e escolha o repositório. O arquivo `render.yaml` cria a API (`cimdp-api`) e o site (`cimdp-site`).
-3. Preencha as variáveis que o Render pedir:
-   - `DATABASE_URL` e `DATABASE_URL_MIGRATIONS`: a connection string do Neon (a mesma nas duas)
-   - `FRONTEND_URL` e `CORS_ORIGINS`: o endereço do site, ex.: `https://cimdp-site.onrender.com`
-   - `VITE_API_URL`: o endereço da API com `/api`, ex.: `https://cimdp-api.onrender.com/api`
-4. Espere os dois ficarem *Live*. A API já cria as tabelas e carrega os dados fictícios.
-
-A API gratuita "dorme" depois de 15 minutos sem uso e leva cerca de 1 minuto para acordar. **Abra o site uns 5 minutos antes de apresentar.**
 
 ## Testes
 
