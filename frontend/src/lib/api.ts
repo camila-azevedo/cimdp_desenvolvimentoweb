@@ -30,7 +30,7 @@ export async function chamarApi<T>(caminho: string, opcoes: { metodo?: string; c
   const dados = await resposta.json().catch(() => null);
   if (!resposta.ok) {
     const msg = dados?.message;
-    const texto = Array.isArray(msg) ? msg.join(' ') : typeof msg === 'string' ? msg : 'Algo deu errado. Tente de novo.';
+    const texto = Array.isArray(msg) ? [...new Set(msg)].join(' ') : typeof msg === 'string' ? msg : 'Algo deu errado. Tente de novo.';
     if (resposta.status === 429) throw new ErroApi(429, 'Muitas tentativas seguidas. Espere um minuto e tente de novo.');
     throw new ErroApi(resposta.status, texto);
   }

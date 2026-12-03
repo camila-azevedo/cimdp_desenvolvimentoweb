@@ -1,0 +1,90 @@
+# =============================================================================
+# CIMDP - produção no Dokploy (serviço do tipo "Docker Compose")
+#
+# Três containers na rede dokploy-network, que já existe no servidor (criar uma
+# rede nova por projeto esgota as faixas de IP do Docker: "all predefined address
+# pools have been fully subnetted"). Como a rede é compartilhada com outros
+# projetos, os containers se chamam por nomes únicos: cimdp-banco e cimdp-api.
+#   banco -> PostgreSQL 16 com os usuários cimdp_owner e cimdp_app
+#   api   -> NestJS; na subida aplica migrations, cria o 1º administrador
+#            (se CIMDP_ADMIN_* estiverem definidas) e inicia. Não roda o seed.
+#   site  -> nginx com o React; repassa /api para a api (mesmo domínio)
+#
+# Só o "site" recebe domínio no Dokploy (aba Domains, porta 80). O banco e a
+# API não ficam expostos na internet.
+#
+# As variáveis abaixo são preenchidas na aba "Environment" do Dokploy
+# (modelo em infra/dokploy/env.example). Use senhas só com letras e números:
+# elas entram dentro das URLs de conexão.
+# =============================================================================
+services:
+  banco:
+    build: ./infra/postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}
+      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD:?defina DB_OWNER_PASSWORD}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?defina DB_APP_PASSWORD}
+      TZ: America/Sao_Paulo
+    volumes:
+      - cimdp-dados:/var/lib/postgresql/data
+    networks:
+      default:
+        aliases: [cimdp-banco]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d cimdp"]
+      interval: 5s
+      retries: 20
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      banco:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://cimdp_app:${DB_APP_PASSWORD}@cimdp-banco:5432/cimdp
+      DATABASE_URL_MIGRATIONS: postgresql://cimdp_owner:${DB_OWNER_PASSWORD}@cimdp-banco:5432/cimdp
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET}
+      # Primeiro administrador: preencha só até o primeiro deploy e depois apague
+      CIMDP_ADMIN_NAME: ${CIMDP_ADMIN_NAME:-}
+      CIMDP_ADMIN_EMAIL: ${CIMDP_ADMIN_EMAIL:-}
+      CIMDP_ADMIN_PASSWORD: ${CIMDP_ADMIN_PASSWORD:-}
+      # PROTOCOLO=http só com o domínio gratuito gerado pelo Dokploy (traefik.me)
+      FRONTEND_URL: ${PROTOCOLO:-https}://${DOMINIO:?defina DOMINIO}
+      CORS_ORIGINS: ${PROTOCOLO:-https}://${DOMINIO}
+      # Traefik (Dokploy) + nginx do site = 2 proxies antes da API
+      TRUST_PROXY: "2"
+      PORT: "3000"
+      # Opcional: sem token, os lembretes vão para o WhatsApp simulado do painel
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_TEMPLATE: ${WHATSAPP_TEMPLATE:-lembrete_recompra}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/saude || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 5
+    networks:
+      default:
+        aliases: [cimdp-api]
+
+  site:
+    build:
+      context: ./frontend
+      args:
+        VITE_NOME_LOJA: ${NOME_LOJA:-Agropecuária Exemplo}
+    restart: unless-stopped
+    depends_on:
+      - api
+    expose:
+      - "80"
+
+networks:
+  default:
+    name: dokploy-network
+    external: true
+
+volumes:
+  cimdp-dados:

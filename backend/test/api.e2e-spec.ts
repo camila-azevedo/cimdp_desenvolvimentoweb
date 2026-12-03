@@ -16,6 +16,9 @@ const RACAO_CAO = '00000000-0000-4000-8000-000000000101';
 const VERMIFUGO = '00000000-0000-4000-8000-000000000103';
 const ADUBO = '00000000-0000-4000-8000-000000000105';
 const CAO = 1;
+const SENHA_TESTE = process.env.CIMDP_DEMO_PASSWORD;
+
+if (!SENHA_TESTE) throw new Error('CIMDP_DEMO_PASSWORD deve estar configurada no ambiente de teste.');
 
 describe('API do CIMDP (integração com banco real)', () => {
   let app: INestApplication<App>;
@@ -31,7 +34,7 @@ describe('API do CIMDP (integração com banco real)', () => {
     prisma = app.get(PrismaService);
 
     const login = async (email: string) =>
-      (await request(app.getHttpServer()).post('/api/auth/login').send({ email, senha: 'Senha@123' }).expect(200)).body.accessToken;
+      (await request(app.getHttpServer()).post('/api/auth/login').send({ email, senha: SENHA_TESTE }).expect(200)).body.accessToken;
     tokenDona = await login('dona@cimdp.app');
     tokenBalcao = await login('balcao@cimdp.app');
   });
@@ -174,6 +177,45 @@ describe('API do CIMDP (integração com banco real)', () => {
       expect(qr.leituras).toBe(2);
       expect(qr.imagem).toMatch(/^data:image\/png;base64,/);
       await api().get('/api/qrcodes/abrir/NAOEXISTE').expect(404);
+    });
+  });
+
+  describe('Paginação e validação de parâmetros', () => {
+    it('mantém arrays no corpo e informa metadados de paginação nas listagens', async () => {
+      const produtos = await comoBalcao(api().get('/api/produtos/todos?page=1&limit=1').set('Origin', 'http://localhost:5173')).expect(200);
+      expect(Array.isArray(produtos.body)).toBe(true);
+      expect(produtos.body).toHaveLength(1);
+      expect(JSON.parse(produtos.headers['x-pagination'] as string)).toMatchObject({ page: 1, limit: 1 });
+      expect(produtos.headers['access-control-expose-headers'].toLowerCase()).toContain('x-pagination');
+
+      const regras = await comoBalcao(api().get(`/api/regras?produtoId=${RACAO_CAO}&page=1&limit=1`)).expect(200);
+      expect(regras.body).toHaveLength(1);
+      expect(JSON.parse(regras.headers['x-pagination'] as string).total).toBeGreaterThan(1);
+
+      const qrcodes = await comoBalcao(api().get('/api/qrcodes?page=1&limit=1')).expect(200);
+      expect(qrcodes.body).toHaveLength(1);
+      expect(JSON.parse(qrcodes.headers['x-pagination'] as string)).toMatchObject({ page: 1, limit: 1 });
+
+      const lembretes = await comoBalcao(api().get('/api/lembretes?page=1&limit=1')).expect(200);
+      expect(Array.isArray(lembretes.body)).toBe(true);
+      expect(lembretes.body.length).toBeLessThanOrEqual(1);
+      expect(JSON.parse(lembretes.headers['x-pagination'] as string)).toMatchObject({ page: 1, limit: 1 });
+    });
+
+    it('rejeita parâmetros e filtros inválidos com HTTP 400', async () => {
+      await comoBalcao(api().get('/api/produtos/todos?limit=101')).expect(400);
+      await comoBalcao(api().get('/api/produtos/todos?page=0')).expect(400);
+      await comoBalcao(api().get('/api/regras?produtoId=invalido')).expect(400);
+      await comoBalcao(api().get('/api/qrcodes?page=abc')).expect(400);
+      await comoBalcao(api().get('/api/lembretes?limit=101')).expect(400);
+      await api().get('/api/produtos?categoria=INVALIDA').expect(400);
+      await comoBalcao(api().get('/api/produtos/todos?ordenarPor=nome')).expect(400);
+    });
+
+    it('mantém o filtro de categoria válido na listagem pública de produtos', async () => {
+      const r = await api().get('/api/produtos?categoria=RACAO').expect(200);
+      expect(r.body.length).toBeGreaterThan(0);
+      expect(r.body.every((produto: { categoria: string }) => produto.categoria === 'RACAO')).toBe(true);
     });
   });
 

@@ -1,6 +1,6 @@
 /**
  * CIMDP - dados FICTÍCIOS para desenvolvimento, testes e apresentação.
- * Rodar com: npx prisma db seed
+ * Rodar manualmente em desenvolvimento/teste com CIMDP_ALLOW_DEMO_SEED=true.
  *
  * ATENÇÃO: produtos, marcas e doses abaixo são INVENTADOS para demonstração.
  * Não são orientação real. Em produção, as regras devem ser copiadas da bula
@@ -13,9 +13,19 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import * as bcrypt from 'bcryptjs';
 import { PrismaClient } from '../src/generated/prisma/client';
 
+if (process.env.NODE_ENV !== 'development' && process.env.NODE_ENV !== 'test') {
+  throw new Error('O seed de demonstração só pode ser executado em development ou test.');
+}
+if (process.env.CIMDP_ALLOW_DEMO_SEED !== 'true') {
+  throw new Error('Para executar o seed, habilite CIMDP_ALLOW_DEMO_SEED explicitamente.');
+}
+if (!process.env.DATABASE_URL_MIGRATIONS) {
+  throw new Error('DATABASE_URL_MIGRATIONS é obrigatória para executar o seed.');
+}
+
 const prisma = new PrismaClient({
   adapter: new PrismaPg({
-    connectionString: process.env.DATABASE_URL_MIGRATIONS ?? process.env.DATABASE_URL!,
+    connectionString: process.env.DATABASE_URL_MIGRATIONS,
     options: '-c TimeZone=UTC',
   }),
 });
@@ -25,8 +35,11 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')
 
 async function main() {
   // ------------------------------------------------------------ usuários
-  // Senha de todos: Senha@123
-  const senhaHash = await bcrypt.hash('Senha@123', 10);
+  const senhaDemo = process.env.CIMDP_DEMO_PASSWORD;
+  if (!senhaDemo || senhaDemo.length < 12 || Buffer.byteLength(senhaDemo, 'utf8') > 72) {
+    throw new Error('CIMDP_DEMO_PASSWORD deve ter ao menos 12 caracteres e no máximo 72 bytes.');
+  }
+  const senhaHash = await bcrypt.hash(senhaDemo, 10);
   const dona = await prisma.usuario.upsert({
     where: { email: 'dona@cimdp.app' },
     update: {},
@@ -134,25 +147,29 @@ async function main() {
       });
     }
 
-    // Cliente de exemplo com um lembrete JÁ vencido, para demonstrar o envio
-    const maria = await prisma.cliente.create({
-      data: { nome: 'Maria (exemplo)', whatsapp: '5561999990001', consentimento: true, consentimentoEm: hoje },
-    });
-    const calculoMaria = await prisma.calculo.create({
-      data: {
-        produtoId: id(102), especieId: 2, regraId: id(203), clienteId: maria.id, medida: 4, quantidade: 1,
-        dosePorAplicacao: 30, unidade: 'G', vezesPorDia: 2, intervaloDias: 1, duracaoDias: 50,
-        dataTermino: new Date(hoje.getTime() + 3 * 86_400_000), criadoEm: new Date(hoje.getTime() - 47 * 86_400_000),
-      },
-    });
-    await prisma.lembrete.create({
-      data: { calculoId: calculoMaria.id, clienteId: maria.id, enviarEm: new Date(hoje.getTime() - 60 * 60 * 1000) },
-    });
+    // Cliente de exemplo com um lembrete JÁ vencido, para demonstrar o envio.
+    // Só com o WhatsApp simulado: com credenciais reais a mensagem iria para
+    // um número de telefone de verdade.
+    if (!process.env.WHATSAPP_TOKEN) {
+      const maria = await prisma.cliente.create({
+        data: { nome: 'Maria (exemplo)', whatsapp: '5561999990001', consentimento: true, consentimentoEm: hoje },
+      });
+      const calculoMaria = await prisma.calculo.create({
+        data: {
+          produtoId: id(102), especieId: 2, regraId: id(203), clienteId: maria.id, medida: 4, quantidade: 1,
+          dosePorAplicacao: 30, unidade: 'G', vezesPorDia: 2, intervaloDias: 1, duracaoDias: 50,
+          dataTermino: new Date(hoje.getTime() + 3 * 86_400_000), criadoEm: new Date(hoje.getTime() - 47 * 86_400_000),
+        },
+      });
+      await prisma.lembrete.create({
+        data: { calculoId: calculoMaria.id, clienteId: maria.id, enviarEm: new Date(hoje.getTime() - 60 * 60 * 1000) },
+      });
+    }
     await prisma.qrCode.update({ where: { id: id(301) }, data: { leituras: 27 } });
     await prisma.qrCode.update({ where: { id: id(302) }, data: { leituras: 14 } });
   }
 
-  console.log('Seed concluído. Login: dona@cimdp.app / Senha@123');
+  console.log('Seed de demonstração concluído.');
 }
 
 main()
