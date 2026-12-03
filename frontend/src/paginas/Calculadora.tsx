@@ -62,8 +62,10 @@ export function Calculadora() {
     }
   }
 
-  const especie = produto?.especies.find((e) => e.id === especieId) ?? null;
-  const ehHorta = especie?.tipo === 'CULTURA';
+const especie =
+  produto?.especies?.find((e) => e.id === especieId) ??
+  produto?.especies?.[0];
+const ehHorta = especie?.tipo === 'CULTURA';
 
   const grupos = useMemo(
     () =>
