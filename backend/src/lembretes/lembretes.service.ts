@@ -1,7 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { opcoesPaginacao } from '../common/paginacao';
 import { PrismaService } from '../prisma/prisma.service';
 import { Mensageiro } from './mensageiro/mensageiro';
+import { ListarLembretesQueryDto } from './dto/listar-lembretes-query.dto';
 
 interface LembreteReservado {
   id: string;
@@ -85,15 +87,19 @@ export class LembretesService {
     return { enviados, falhas };
   }
 
-  listar() {
-    return this.prisma.lembrete.findMany({
-      orderBy: { enviarEm: 'asc' },
-      take: 200,
-      select: {
-        id: true, enviarEm: true, status: true, tentativas: true, enviadoEm: true,
-        cliente: { select: { nome: true } },
-        calculo: { select: { dataTermino: true, produto: { select: { nome: true } } } },
-      },
-    });
+  async listar(query: ListarLembretesQueryDto) {
+    const [itens, total] = await this.prisma.$transaction([
+      this.prisma.lembrete.findMany({
+        orderBy: [{ enviarEm: 'asc' }, { id: 'asc' }],
+        ...opcoesPaginacao(query),
+        select: {
+          id: true, enviarEm: true, status: true, tentativas: true, enviadoEm: true,
+          cliente: { select: { nome: true } },
+          calculo: { select: { dataTermino: true, produto: { select: { nome: true } } } },
+        },
+      }),
+      this.prisma.lembrete.count(),
+    ]);
+    return { itens, total };
   }
 }

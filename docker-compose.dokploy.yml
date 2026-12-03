@@ -3,7 +3,8 @@
 #
 # Três containers na mesma rede interna:
 #   banco -> PostgreSQL 16 com os usuários cimdp_owner e cimdp_app
-#   api   -> NestJS; na subida aplica migrations e seed, depois inicia
+#   api   -> NestJS; na subida aplica migrations, cria o 1º administrador
+#            (se CIMDP_ADMIN_* estiverem definidas) e inicia. Não roda o seed.
 #   site  -> nginx com o React; repassa /api para a api (mesmo domínio)
 #
 # Só o "site" recebe domínio no Dokploy (aba Domains, porta 80). O banco e a
@@ -39,7 +40,10 @@ services:
       DATABASE_URL: postgresql://cimdp_app:${DB_APP_PASSWORD}@banco:5432/cimdp
       DATABASE_URL_MIGRATIONS: postgresql://cimdp_owner:${DB_OWNER_PASSWORD}@banco:5432/cimdp
       JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET}
-      SEED_SENHA: ${SEED_SENHA:?defina SEED_SENHA}
+      # Primeiro administrador: preencha só até o primeiro deploy e depois apague
+      CIMDP_ADMIN_NAME: ${CIMDP_ADMIN_NAME:-}
+      CIMDP_ADMIN_EMAIL: ${CIMDP_ADMIN_EMAIL:-}
+      CIMDP_ADMIN_PASSWORD: ${CIMDP_ADMIN_PASSWORD:-}
       # PROTOCOLO=http só com o domínio gratuito gerado pelo Dokploy (traefik.me)
       FRONTEND_URL: ${PROTOCOLO:-https}://${DOMINIO:?defina DOMINIO}
       CORS_ORIGINS: ${PROTOCOLO:-https}://${DOMINIO}

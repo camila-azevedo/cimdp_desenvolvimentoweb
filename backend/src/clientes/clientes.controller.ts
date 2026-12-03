@@ -1,6 +1,7 @@
 import { Controller, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import { ApiErrosSwagger } from '../common/swagger-erros';
 import { PrismaService } from '../prisma/prisma.service';
 
 @ApiTags('Clientes (LGPD)')
@@ -16,7 +17,10 @@ export class ClientesController {
   @Post('descadastro/:token')
   @HttpCode(200)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  @ApiOperation({ summary: 'Cliente para de receber lembretes (público, pelo link da mensagem)' })
+  @ApiOperation({ summary: 'Descadastra o cliente dos lembretes', description: 'Público. Atualiza o consentimento e cancela lembretes pendentes. A resposta é igual para token existente ou inexistente.' })
+  @ApiParam({ name: 'token', type: String, description: 'Token UUID de descadastro recebido na mensagem.' })
+  @ApiResponse({ status: 200, description: 'Confirmação genérica do descadastro.', schema: { example: { message: 'Pronto! Você não vai mais receber lembretes da loja.' } } })
+  @ApiErrosSwagger(400, 429, 500)
   async descadastrar(@Param('token', ParseUUIDPipe) token: string) {
     await this.prisma.cliente.updateMany({
       where: { tokenDescadastro: token, consentimento: true },

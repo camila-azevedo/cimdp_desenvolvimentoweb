@@ -14,9 +14,11 @@ FROM node:22-bookworm-slim
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates wget && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production
-# Mantém as devDependencies: a CLI do Prisma e o tsx rodam migrations e seed na subida
+# Mantém as devDependencies: a CLI do Prisma e o tsx rodam as migrations e o provisionamento na subida
 COPY --from=build --chown=node:node /app /app
 USER node
 EXPOSE 3000
-# A cada subida: aplica migrations pendentes, garante os dados iniciais e inicia a API
-CMD ["sh", "-c", "npx prisma migrate deploy && npx prisma db seed && node dist/main.js"]
+# A cada subida: aplica migrations pendentes; se CIMDP_ADMIN_EMAIL estiver definida,
+# tenta criar o primeiro ADMIN (o script recusa se já existir um); inicia a API.
+# O seed de demonstração NUNCA roda em produção.
+CMD ["sh", "-c", "npx prisma migrate deploy && { [ -z \"$CIMDP_ADMIN_EMAIL\" ] || npx tsx prisma/provisionar-admin.ts || echo 'Administrador não criado (já existe ou dados inválidos).'; } && node dist/main.js"]

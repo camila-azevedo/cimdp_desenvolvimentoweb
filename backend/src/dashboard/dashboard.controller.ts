@@ -1,6 +1,7 @@
 import { Controller, Get, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards';
+import { ApiErrosSwagger } from '../common/swagger-erros';
 import { PrismaService } from '../prisma/prisma.service';
 
 @ApiTags('Painel')
@@ -11,7 +12,9 @@ export class DashboardController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Indicadores para a dona da loja' })
+  @ApiOperation({ summary: 'Indicadores do painel', description: 'Exige Authorization: Bearer <JWT> válido. O handler não restringe acesso por perfil.' })
+  @ApiResponse({ status: 200, description: 'Totais, contagens recentes e até cinco produtos mais calculados.', schema: { example: { calculosTotal: 125, calculosUltimos30Dias: 18, clientesComLembrete: 6, lembretesPendentes: 2, lembretesEnviados: 12, leiturasQrCode: 41, produtosMaisCalculados: [{ produto: 'Produto fictício', calculos: 8 }] } } })
+  @ApiErrosSwagger(401, 429, 500)
   async indicadores() {
     const trintaDias = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const [calculos, calculos30, clientes, pendentes, enviados, leituras, porProduto] = await Promise.all([

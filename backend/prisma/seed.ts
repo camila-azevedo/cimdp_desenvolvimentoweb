@@ -1,6 +1,6 @@
 /**
  * CIMDP - dados FICTÍCIOS para desenvolvimento, testes e apresentação.
- * Rodar com: npx prisma db seed
+ * Rodar manualmente em desenvolvimento/teste com CIMDP_ALLOW_DEMO_SEED=true.
  *
  * ATENÇÃO: produtos, marcas e doses abaixo são INVENTADOS para demonstração.
  * Não são orientação real. Em produção, as regras devem ser copiadas da bula
@@ -13,9 +13,19 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import * as bcrypt from 'bcryptjs';
 import { PrismaClient } from '../src/generated/prisma/client';
 
+if (process.env.NODE_ENV !== 'development' && process.env.NODE_ENV !== 'test') {
+  throw new Error('O seed de demonstração só pode ser executado em development ou test.');
+}
+if (process.env.CIMDP_ALLOW_DEMO_SEED !== 'true') {
+  throw new Error('Para executar o seed, habilite CIMDP_ALLOW_DEMO_SEED explicitamente.');
+}
+if (!process.env.DATABASE_URL_MIGRATIONS) {
+  throw new Error('DATABASE_URL_MIGRATIONS é obrigatória para executar o seed.');
+}
+
 const prisma = new PrismaClient({
   adapter: new PrismaPg({
-    connectionString: process.env.DATABASE_URL_MIGRATIONS ?? process.env.DATABASE_URL!,
+    connectionString: process.env.DATABASE_URL_MIGRATIONS,
     options: '-c TimeZone=UTC',
   }),
 });
@@ -25,24 +35,19 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')
 
 async function main() {
   // ------------------------------------------------------------ usuários
-  // Local e testes: senha Senha@123. Publicado na internet (NODE_ENV=production,
-  // como no Dokploy), a senha conhecida do repositório NÃO é aceita: é obrigatório
-  // definir SEED_SENHA, e ela substitui a senha dos usuários já existentes.
-  const senhaDefinida = process.env.SEED_SENHA?.trim();
-  const publicado = process.env.NODE_ENV === 'production' || !!process.env.RENDER;
-  if (publicado && (!senhaDefinida || senhaDefinida.length < 12 || senhaDefinida === 'Senha@123')) {
-    throw new Error('Em produção defina SEED_SENHA (mínimo de 12 caracteres) antes de rodar o seed.');
+  const senhaDemo = process.env.CIMDP_DEMO_PASSWORD;
+  if (!senhaDemo || senhaDemo.length < 12 || Buffer.byteLength(senhaDemo, 'utf8') > 72) {
+    throw new Error('CIMDP_DEMO_PASSWORD deve ter ao menos 12 caracteres e no máximo 72 bytes.');
   }
-  const senhaHash = await bcrypt.hash(senhaDefinida || 'Senha@123', 10);
-  const atualizarSenha = senhaDefinida ? { senhaHash } : {};
+  const senhaHash = await bcrypt.hash(senhaDemo, 10);
   const dona = await prisma.usuario.upsert({
     where: { email: 'dona@cimdp.app' },
-    update: atualizarSenha,
+    update: {},
     create: { id: id(1), nome: 'Dona da Loja', email: 'dona@cimdp.app', senhaHash, perfil: 'ADMIN' },
   });
   await prisma.usuario.upsert({
     where: { email: 'balcao@cimdp.app' },
-    update: atualizarSenha,
+    update: {},
     create: { id: id(2), nome: 'Funcionário do Balcão', email: 'balcao@cimdp.app', senhaHash, perfil: 'FUNCIONARIO' },
   });
 
@@ -164,7 +169,7 @@ async function main() {
     await prisma.qrCode.update({ where: { id: id(302) }, data: { leituras: 14 } });
   }
 
-  console.log(`Seed concluído. Login: dona@cimdp.app / ${senhaDefinida ? '(senha de SEED_SENHA)' : 'Senha@123'}`);
+  console.log('Seed de demonstração concluído.');
 }
 
 main()
