@@ -5,6 +5,8 @@ Sistema web para agropecuárias de pequeno porte. O cliente lê um **QR Code** n
 > Projeto construído para fins didáticos, aplicado na disciplina de Desenvolvimento Web (CEUB). A aplicação é publicada em um servidor com Dokploy (ver [Publicar na internet](#publicar-na-internet-dokploy)).
 > **Produtos, marcas e doses do seed são fictícios.** Não use como orientação real.
 
+**Documento de arquitetura:** [docs/Documento-de-Arquitetura.pdf](docs/Documento-de-Arquitetura.pdf) (Camila, Marcia, Marcela e Giovana).
+
 ## Stack (orientações do professor)
 
 | Camada | Tecnologia |
